@@ -24,10 +24,14 @@ import type {
   MarkerAnimationOverlayEntry,
   MapViewControllerInterface,
 } from '@mapconductor/js-sdk-core';
-import type { GoogleMapViewController2D } from './GoogleMapViewController2D';
+import {
+  GoogleMapProvider2D,
+  type GoogleMapViewController2D,
+} from '@mapconductor/js-for-googlemaps';
 import { GoogleMapViewProps } from '.';
-import { GoogleMapProvider2D } from './GoogleMapProvider2D';
-import { GoogleMapConfig2D } from './GoogleMapConfig';
+
+/** js-for-googlemaps does not export `GoogleMapConfig2D`; this is its shape. */
+type GoogleMapConfig2D = Parameters<GoogleMapProvider2D['initialize']>[0];
 
 
 /**
