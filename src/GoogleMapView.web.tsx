@@ -24,10 +24,12 @@ import type {
   MarkerAnimationOverlayEntry,
   MapViewControllerInterface,
 } from '@mapconductor/js-sdk-core';
-import type { GoogleMapViewController } from './GoogleMapViewController';
+import {
+  GoogleMapProvider,
+  type GoogleMapConfig,
+  type GoogleMapViewController,
+} from '@mapconductor/js-for-googlemaps';
 import { GoogleMapViewProps } from './GoogleMapViewProps';
-import { GoogleMapProvider } from './GoogleMapProvider';
-import { GoogleMapConfig } from './GoogleMapConfig';
 
 /**
  * Google Maps React component

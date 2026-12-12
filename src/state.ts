@@ -5,7 +5,9 @@
 // and the loader assumes DOM globals that don't exist in React Native.
 // `@mapconductor/reactnative-for-googlemaps` imports from here instead of the root barrel.
 // Same arrangement as `react-for-maplibre/src/state.ts` / `react-for-arcgis/src/state.ts`.
-export { GoogleMapDesign, type GoogleMapDesignType } from './GoogleMapDesign';
+// The design and the state come from `@mapconductor/js-for-googlemaps/state`, which is
+// native-safe for the same reason.
+export { GoogleMapDesign, type GoogleMapDesignType } from '@mapconductor/js-for-googlemaps/state';
 export {
   GoogleMapViewState,
   useGoogleMapViewState,
