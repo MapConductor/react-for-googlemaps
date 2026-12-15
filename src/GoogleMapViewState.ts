@@ -1,5 +1,6 @@
 import {
   useState } from 'react';
+import { useObservedMapViewState } from '@mapconductor/js-sdk-react/internal';
 import {
   MapCameraPosition as MapCameraPositionNS,
   createRandomId,
@@ -30,5 +31,6 @@ export function useGoogleMapViewState({
     mapDesignType,
     cameraPosition,
   }));
+  useObservedMapViewState(state);
   return state;
 }
