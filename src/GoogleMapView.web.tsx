@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { mapViewStateInternal, markerIconExtentPx } from '@mapconductor/js-sdk-core';
+import { mapViewStateInternal, markerIconExtentPx, MapViewBinder } from '@mapconductor/js-sdk-core';
 import {
   MapContext,
   MapViewScope,
@@ -16,6 +16,7 @@ import {
   useCameraRestriction,
   useMapUISettings,
   useMarkerRenderingSupport,
+  stackInfoBubbles,
 } from '@mapconductor/js-sdk-react/internal';
 import type {
   MapCameraPosition,
@@ -24,10 +25,12 @@ import type {
   MarkerAnimationOverlayEntry,
   MapViewControllerInterface,
 } from '@mapconductor/js-sdk-core';
-import type { GoogleMapViewController } from './GoogleMapViewController';
+import {
+  GoogleMapProvider,
+  type GoogleMapConfig,
+  type GoogleMapViewController,
+} from '@mapconductor/js-for-googlemaps';
 import { GoogleMapViewProps } from './GoogleMapViewProps';
-import { GoogleMapProvider } from './GoogleMapProvider';
-import { GoogleMapConfig } from './GoogleMapConfig';
 
 /**
  * Google Maps React component
@@ -152,55 +155,19 @@ export function GoogleMapView({
           setCameraTick(t => t + 1);
         });
 
-        const registry = scope.buildRegistry();
-        for (const overlay of registry.getAll()) {
-          const unsub = overlay.subscribe((data) => {
-            overlay.render(data, ctrl).catch(console.error);
-          });
-          bridgeUnsubs.current.push(unsub);
-        }
+        // The wiring every provider view shares (js-sdk-core MapViewBinder,
+        // android-sdk-core's MapViewBinder): overlay rendering, in-place updates, marker animations.
+        const binder = new MapViewBinder(scope);
+        binder.bindOverlays(ctrl, { onMarkerUpdated: () => setCameraTick(t => t + 1) });
+        bridgeUnsubs.current.push(() => binder.unbindOverlays());
 
         const bubbleUnsub = scope.bubbleCollector.subscribe((map) => {
           setBubbleEntries(Array.from(map.values()));
         });
         bridgeUnsubs.current.push(bubbleUnsub);
 
-        // Route Drop/Bounce animations to the screen-space overlay instead of
-        // interpolating geo coordinates. Mirrors Android's
-        // setMarkerAnimationOverlayHost wiring in MapViewBase.kt.
-        typedControllerRef.current.setMarkerAnimationOverlayHost(scope.markerAnimationStore.start);
-        bridgeUnsubs.current.push(() => typedControllerRef.current?.setMarkerAnimationOverlayHost(null));
         const animationUnsub = scope.markerAnimationStore.subscribe(setAnimationEntries);
         bridgeUnsubs.current.push(animationUnsub);
-
-        // Route per-state changes (e.g. setPosition during a drag) to the
-        // targeted update*() methods. Mirrors MapLibreView / Android's
-        // MapViewBase.kt DisposableEffect(controller) block; without this,
-        // MarkerState.setPosition() never reaches the marker controller.
-        const c = ctrl as unknown as Record<string, (s: never) => unknown>;
-        const setupUpdateHandler = <S extends { id: string }>(
-          collector: OverlayCollector<S>,
-          hasMethod: string,
-          updateMethod: string,
-          onUpdated?: () => void,
-        ) => {
-          collector.setUpdateHandler((state) => {
-            if ((c[hasMethod] as (s: S) => boolean)?.(state)) {
-              void (c[updateMethod] as (s: S) => Promise<void>)?.(state);
-              onUpdated?.();
-            }
-          });
-          bridgeUnsubs.current.push(() => collector.setUpdateHandler(null));
-        };
-
-        // The marker handler also bumps cameraTick so open InfoBubbles
-        // re-project while their marker is being dragged.
-        setupUpdateHandler(scope.markerCollector, 'hasMarker', 'updateMarker', () => setCameraTick(t => t + 1));
-        setupUpdateHandler(scope.circleCollector, 'hasCircle', 'updateCircle');
-        setupUpdateHandler(scope.polylineCollector, 'hasPolyline', 'updatePolyline');
-        setupUpdateHandler(scope.polygonCollector, 'hasPolygon', 'updatePolygon');
-        setupUpdateHandler(scope.groundImageCollector, 'hasGroundImage', 'updateGroundImage');
-        setupUpdateHandler(scope.rasterLayerCollector, 'hasRasterLayer', 'updateRasterLayer');
 
         setIsReady(true);
       })
@@ -230,7 +197,6 @@ export function GoogleMapView({
   useMapUISettings(state, controller);
   // マップ生成時 config だけでなく、prop の変化にも追随させる（android-sdk 相当）。
   useCameraRestriction(controller, { cameraRestriction, restrictBounds, minZoom, maxZoom });
-
 
   // マーカー描画 capability をこのマップのサービスレジストリへ登録する。
   // marker-clustering などの拡張がここから解決する
@@ -266,7 +232,7 @@ export function GoogleMapView({
         )}
         {bubbleEntries.length > 0 && typedControllerRef.current && (
           <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}>
-            {bubbleEntries.map(entry => {
+            {stackInfoBubbles(bubbleEntries, state.cameraPosition).map(entry => {
               const holder = typedControllerRef.current!.holder;
               const pos = entry.positionProvider();
               const screenOffset = holder.toScreenOffset(pos);
